@@ -1,0 +1,20 @@
+# Sentinel Aegis sensor daemon — /etc/sentinel-aegis/config.yaml
+# Every key is optional. The Sentinel connection (URL, TLS, token) defaults
+# to the sentinel-agent settings on the same host.
+interval: 60
+# Networks treated as "inside" (devices are counted per address from these).
+home_networks:
+  - 192.168.0.0/16
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+# Addresses and networks the sensor never drops, besides the gateway, name servers, its own addresses and Sentinel, which it finds itself.
+# never_block: [192.168.0.10, 192.168.1.0/24]
+# Interfaces reported in the traffic statistics.
+ports: [aeg-mt, aeg-sw, br0, eth0]
+# Port facing the router: its rx is shown as download, tx as upload.
+uplink_port: aeg-mt
+# sentinel:
+#   url: https://sentinel.example.com:5050
+#   host: sensor-1
+#   ca_bundle: /etc/sentinel/tls/sentinel.crt
+#   token_file: /var/lib/sentinel/agent_token

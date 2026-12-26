@@ -1,0 +1,54 @@
+[Unit]
+Description=Sentinel Aegis sensor daemon (reports Suricata output to Sentinel)
+After=network-online.target suricata.service
+Wants=network-online.target
+
+[Service]
+# Not root: nftables needs NET_ADMIN. Read access to the agent's token and Suricata's logs comes from
+# POSIX ACL entries the package sets for this user on exactly those paths (postinst), not from a capability -
+# CAP_DAC_READ_SEARCH would let a future bug in this process (RCE, path-controlled read) read ANY file on the
+# host regardless of owner, not just the two it actually needs.
+# The user is created by the package; if that fails the package puts the unit back to root.
+User=sentinel-aegis
+Group=sentinel-aegis
+AmbientCapabilities=CAP_NET_ADMIN
+# The daemon says READY after its first cycle and WATCHDOG every second of its loop: a hung daemon is restarted
+# (the blocking rules in nftables stay in place meanwhile, they do not depend on the process).
+Type=notify
+NotifyAccess=main
+WatchdogSec=300
+TimeoutStartSec=120
+WorkingDirectory=/opt/sentinel-aegis
+ExecStart=/usr/bin/python3 -E -u -m sentinel_aegis -c /etc/sentinel-aegis/config.yaml
+Restart=always
+RestartSec=10
+# Keep off the Suricata worker cores (1-3).
+CPUAffinity=0
+Nice=5
+MemoryMax=300M
+TasksMax=64
+LimitCORE=0
+
+# Sandbox. It needs: nft (CAP_NET_ADMIN, netlink), reading the Suricata logs and the agent's token (ACL, not a
+# capability - see above), its own state directory, systemctl (D-Bus socket) to start the rules update. Nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+StateDirectory=sentinel-aegis
+ReadOnlyPaths=/var/log/suricata
+
+[Install]
+WantedBy=multi-user.target

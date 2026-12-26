@@ -1,0 +1,91 @@
+# Historie změn
+
+## 2026.12.015
+
+- **Bezpečnost:** nad limit alertů (500 za interval, 2000 čekajících na nedostupný server) se zahazují nejdřív ty
+  nejméně závažné, takže záplava drobných už nevytlačí závažný. Zahozené se počítají.
+- **Bezpečnost:** tabulka hardwarových adres drží nejvýš 2000 záznamů.
+
+## 2026.12.014
+
+- **Bezpečnost:** token sondy se při přesměrování ze strany serveru dál neposílá.
+- Sonda hlásí práva, která si sama změřila (`root`, `limited`, `none`); zobrazí je Sentinel 163.
+
+## 2026.12.013
+
+- Připojení převzaté z konfigurace agenta si sonda pamatuje, takže přepsání toho souboru ji o něj nepřipraví.
+
+## 2026.12.012
+
+- **Nahromaděné události Suricaty se čtou po dávkách**, takže po delším výpadku nebo při záplavě už služba
+  nepřekročí limit paměti a nezacyklí se.
+- Soubor s tokenem čitelný jen pro skupinu (maska ACL oprávnění pro tuto službu) se už nehlásí ani nemění.
+
+## 2026.12.011
+
+- **Stavové hlášení teď obsahuje `running_as_root`** (jestli se povedlo nastavit ACL z verzí 009/010, nebo
+  postinst balíčku spadl zpět na běh démona jako root): prostý boolean vedle zbytku stavu, žádná změna
+  protokolu. Umožňuje Sentinelu ukázat stejný indikátor root/no-root u Aegis senzorů, jaký už má u agentů.
+
+## 2026.12.010
+
+- **Jen balíčkování: ACL z verze 009 chyběla ještě na dvou souborech**, které dřív zdarma pokrývala odebraná
+  capabilita. Nalezeno při prvním skutečném nasazení (2026-12-23): bez čtení vlastního configu
+  (`/etc/sentinel-aegis/config.yaml`, root 0600) se démon vůbec nespustil; bez configu agenta
+  (`/etc/sentinel/agent_config.yaml`, záložní zdroj URL Sentinelu) se spustil, ale nedovolal se Sentinelu.
+  Oba doplněny do stejného kroku ACL při instalaci/upgradu.
+
+## 2026.12.009
+
+- **Už nenese `CAP_DAC_READ_SEARCH`.** Capabilita obcházela kontrolu práv pro JAKÝKOLI soubor na stroji, ne jen
+  ty dva, které doopravdy potřebovala (logy Suricaty, token agenta); nahrazena POSIX ACL, které dávají čtení
+  přesně na tyto dva, nastavované balíčkem při instalaci i upgradu (i výchozí ACL na adresáři logů, takže rotace
+  logů zůstává pokrytá).
+  **Revize balíčku (nalezeno při prvním skutečném nasazení, 2026-12-23):** v seznamu ACL ještě chyběly další
+  dva soubory, které capabilita dřív pokrývala zadarmo — vlastní config (`/etc/sentinel-aegis/config.yaml`,
+  root 0600; bez něj se démon vůbec nespustil) a config agenta (`/etc/sentinel/agent_config.yaml`, záložní
+  zdroj URL Sentinelu, když vlastní config žádnou nemá). Oba doplněny do stejného kroku při instalaci/upgradu.
+
+## 2026.12.008
+
+- **Cesta k tokenu agenta se už necachuje po celou dobu běhu procesu**, pokud není nastavená výslovně. Nalezeno
+  naživo: agent přesunul svůj token (jednou, do vlastního adresáře), zatímco dlouho běžící senzor měl v paměti
+  starou, už neexistující cestu, posílal prázdný token a server ho odmítal, dokud se sám nerestartoval.
+
+## 2026.12.007
+
+- **Opraveno:** stejný problém se zaseknutím instalace a bezpečností UID/GID vůči LDAP/SSSD jako u agenta
+  2026.12.076 (sdílený kód balíčkování); pevné číslo účtu přesunuto do systémového rozsahu a kontroluje se podle
+  čísla, ne podle jména.
+
+## 2026.12.006
+
+- **Démon sondy už neběží pod rootem.** Běží pod vlastním uživatelem `sentinel-aegis` jen se dvěma capabilities,
+  které potřebuje: `CAP_NET_ADMIN` (blokovací pravidla nftables) a `CAP_DAC_READ_SEARCH` (token agenta, log
+  Suricaty). Je-li k dispozici polkit 0.106 nebo novější, pravidlo mu dovolí samo spustit jednotku aktualizace
+  pravidel; jinak, nebo když se uživatele nepodaří založit, se balíček jako dřív vrátí na roota.
+
+## 2026.12.005
+
+- **Soubor s tokenem:** při startu se soubor s tokenem, který mohou číst ostatní, zpřísní na `0600` a původní práva se zapíší do logu (token nikdy). Testy navíc hlídají frontu alertů: nejstarší první, žádné opakované odeslání po doručení, omezení na 2000 s ponecháním nejnovějších.
+
+## 2026.12.004
+
+- Adresa IPv6 s rozsahem (`fe80::1%eth0`) v seznamu blokací se přeskočí; dřív se dostala do množiny nft, nft transakci odmítl a nepoužila se žádná adresa ze seznamu.
+- Adresa IPv4 zapsaná jako IPv6 (`::ffff:203.0.113.9`) se blokuje jako IPv4; dřív skončila v množině IPv6, kde na ni pravidla pro IPv4 nikdy nesedí.
+
+## 2026.12.003
+
+- Jednotka je `Type=notify` s watchdogem (zaseknutý démon se restartuje), omezená na dvě schopnosti a se zpřísněným sandboxem.
+- Démon nikdy neblokuje výchozí brány, DNS servery, vlastní adresy, server Sentinelu a adresy z `never_block`, ať seznam od Sentinelu říká cokoli; vynechané záznamy hlásí i s důvodem (`skipped`).
+- Více testů (ochrana, notifikace, shoda jednotky a démona).
+
+## 2026.12.002
+
+- Blokování na mostu: Sentinel posílá v odpovědi na hlášení seznam blokovaných adres (jen když se změnil); démon nahradí jednu tabulku nftables v rodině `bridge`, která zahazuje provoz z těchto adres i na ně. Záznamy samy vyprší, poslední seznam se obnoví při startu, použitá revize se hlásí zpět. `blocking.enabled: false` blokování vypne.
+- Balíčky `.deb` / `.rpm` (kód v `/opt/sentinel-aegis`, unit `sentinel-aegis.service`, konfigurace ze vzoru, když chybí).
+- README; návrhové dokumenty přesunuty do dokumentace Sentinelu.
+
+## 2026.12.001
+
+- Démon sondy: čte EVE a statistiky Suricaty, agreguje provoz po zařízeních, jména z DNS/TLS/HTTP a IDS alerty, hlásí zdraví sondy a vše do Sentinelu.
